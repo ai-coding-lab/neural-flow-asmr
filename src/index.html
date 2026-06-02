@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CNN Flow ASMR</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --cyan: #00d4ff;
+      --lime: #38ff86;
+      --amber: #ffd166;
+      --text: #f7fbff;
+      font-family: Inter, "Noto Sans JP", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+      color: var(--text);
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+    }
+
+    .stage {
+      position: relative;
+      width: min(100vw, 56.25vh);
+      height: min(100vh, 177.7778vw);
+      min-width: 320px;
+      min-height: 568px;
+      overflow: hidden;
+      background: #000;
+      isolation: isolate;
+    }
+
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background:
+        radial-gradient(circle at 50% 22%, rgba(0, 212, 255, 0.12), transparent 24%),
+        radial-gradient(circle at 52% 82%, rgba(255, 209, 102, 0.10), transparent 27%),
+        #000;
+    }
+
+    .scan {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 212, 255, 0.06) 1px, transparent 1px);
+      background-size: 100% 18px, 34px 100%;
+      opacity: 0.32;
+      mix-blend-mode: screen;
+      animation: scanMove 6s linear infinite;
+    }
+
+    @keyframes scanMove {
+      from { transform: translateY(0); }
+      to { transform: translateY(18px); }
+    }
+
+    .title {
+      position: absolute;
+      left: 20px;
+      top: 24px;
+      right: 44px;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .title small {
+      display: block;
+      color: var(--lime);
+      font-size: 12px;
+      font-weight: 900;
+      text-shadow: 0 0 10px rgba(56, 255, 134, 0.75);
+    }
+
+    h1 {
+      margin: 5px 0 0;
+      font-size: clamp(27px, 7.2vw, 40px);
+      line-height: 1;
+      letter-spacing: 0;
+      text-shadow:
+        0 0 14px rgba(0, 212, 255, 0.85),
+        0 0 28px rgba(56, 255, 134, 0.18);
+    }
+
+    .subtitle {
+      margin-top: 3px;
+      color: var(--lime);
+      font-size: clamp(13px, 3.2vw, 17px);
+      font-weight: 900;
+      text-shadow: 0 0 10px rgba(56, 255, 134, 0.8);
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" aria-label="CNN Flow ASMR">
+    <canvas id="flow"></canvas>
+    <div class="scan"></div>
+    <header class="title">
+      <small>CONVOLUTIONAL NEURAL NETWORK</small>
+      <h1>CNNが「7」を読む</h1>
+      <div class="subtitle">入力 → 畳み込み → プーリング → 全結合</div>
+    </header>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("flow");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const stage = document.querySelector(".stage");
+
+    const state = {
+      dpr: 1,
+      width: 0,
+      height: 0,
+      time: 0,
+      last: performance.now(),
+      flowDots: []
+    };
+
+    const inputPattern = [
+      [0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 1, 1, 1, 1, 1, 1, 0],
+      [0, 0, 0, 0, 0, 1, 0, 0],
+      [0, 0, 0, 0, 1, 0, 0, 0],
+      [0, 0, 0, 1, 0, 0, 0, 0],
+      [0, 0, 1, 0, 0, 0, 0, 0],
+      [0, 0, 1, 0, 0, 0, 0, 0],
+      [0, 0, 1, 0, 0, 0, 0, 0]
+    ];
+
+    function resize() {
+      const rect = stage.getBoundingClientRect();
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      state.width = Math.floor(rect.width);
+      state.height = Math.floor(rect.height);
+      canvas.width = Math.floor(state.width * state.dpr);
+      canvas.height = Math.floor(state.height * state.dpr);
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      seedFlowDots();
+    }
+
+    function seedFlowDots() {
+      state.flowDots = Array.from({ length: 95 }, (_, i) => ({
+        path: i % 4,
+        t: (i * 0.137) % 1,
+        speed: 0.055 + Math.random() * 0.09,
+        size: 1.1 + Math.random() * 1.8,
+        hue: Math.random() < 0.7 ? 190 : 46,
+        phase: Math.random() * Math.PI * 2
+      }));
+    }
+
+    function layout() {
+      const w = state.width;
+      const h = state.height;
+      return {
+        input: { x: w * 0.5, y: h * 0.285, size: Math.min(w * 0.39, h * 0.155) },
+        conv: { x: w * 0.5, y: h * 0.455, size: Math.min(w * 0.22, h * 0.102) },
+        pool: { x: w * 0.5, y: h * 0.61, size: Math.min(w * 0.18, h * 0.082) },
+        dense: { x: w * 0.5, y: h * 0.75, width: w * 0.55, height: h * 0.09 },
+        out: { x: w * 0.5, y: h * 0.895, width: w * 0.62, height: h * 0.085 }
+      };
+    }
+
+    function clearFrame(t) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+      ctx.fillRect(0, 0, state.width, state.height);
+
+      const g = ctx.createRadialGradient(state.width * 0.5, state.height * 0.52, 10, state.width * 0.5, state.height * 0.52, state.height * 0.55);
+      g.addColorStop(0, `rgba(0, 212, 255, ${0.045 + Math.sin(t * 1.5) * 0.018})`);
+      g.addColorStop(0.58, "rgba(56, 255, 134, 0.018)");
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, state.width, state.height);
+    }
+
+    function label(text, x, y, color = "#dffbff", align = "center") {
+      ctx.save();
+      ctx.font = `900 ${Math.max(13, state.width * 0.035)}px Inter, sans-serif`;
+      ctx.textAlign = align;
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 10;
+      ctx.fillText(text, x, y);
+      ctx.restore();
+    }
+
+    function smallLabel(text, x, y, color = "rgba(223, 251, 255, 0.86)") {
+      ctx.save();
+      ctx.font = `800 ${Math.max(11, state.width * 0.028)}px Inter, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = color;
+      ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
+      ctx.shadowBlur = 7;
+      ctx.fillText(text, x, y);
+      ctx.restore();
+    }
+
+    function drawGrid(matrix, x, y, size, activeColor, t, highlight) {
+      const rows = matrix.length;
+      const cols = matrix[0].length;
+      const cell = size / cols;
+      const ox = x - size / 2;
+      const oy = y - (cell * rows) / 2;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const value = matrix[r][c];
+          const px = ox + c * cell;
+          const py = oy + r * cell;
+          const pulse = 0.5 + Math.sin(t * 5 + r * 0.7 + c * 0.8) * 0.5;
+          ctx.fillStyle = value
+            ? `rgba(${activeColor}, ${0.42 + pulse * 0.42})`
+            : "rgba(0, 212, 255, 0.055)";
+          ctx.fillRect(px + 1, py + 1, cell - 2, cell - 2);
+        }
+      }
+
+      ctx.strokeStyle = "rgba(0, 212, 255, 0.26)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= cols; i++) {
+        ctx.beginPath();
+        ctx.moveTo(ox + i * cell, oy);
+        ctx.lineTo(ox + i * cell, oy + rows * cell);
+        ctx.stroke();
+      }
+      for (let i = 0; i <= rows; i++) {
+        ctx.beginPath();
+        ctx.moveTo(ox, oy + i * cell);
+        ctx.lineTo(ox + cols * cell, oy + i * cell);
+        ctx.stroke();
+      }
+
+      if (highlight) {
+        ctx.strokeStyle = "rgba(255, 209, 102, 0.98)";
+        ctx.lineWidth = 2.4;
+        ctx.shadowColor = "rgba(255, 209, 102, 0.9)";
+        ctx.shadowBlur = 14;
+        ctx.strokeRect(
+          ox + highlight.c * cell + 1,
+          oy + highlight.r * cell + 1,
+          highlight.w * cell - 2,
+          highlight.h * cell - 2
+        );
+      }
+      ctx.restore();
+    }
+
+    function featureMatrix(offset, t, rows = 5, cols = 5) {
+      return Array.from({ length: rows }, (_, r) => (
+        Array.from({ length: cols }, (_, c) => {
+          const wave = Math.sin(t * 1.7 + r * 1.2 + c * 0.9 + offset);
+          const diagonal = Math.abs(r - c + offset * 0.18) < 1.4 ? 0.65 : 0.15;
+          return Math.max(0.05, diagonal + wave * 0.2);
+        })
+      ));
+    }
+
+    function drawFeatureMap(matrix, x, y, size, color, t, reveal = 1) {
+      const rows = matrix.length;
+      const cols = matrix[0].length;
+      const cell = size / cols;
+      const ox = x - size / 2;
+      const oy = y - size / 2;
+      const total = rows * cols;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const index = r * cols + c;
+          const visible = index / total <= reveal;
+          const v = visible ? matrix[r][c] : 0.04;
+          ctx.fillStyle = `rgba(${color}, ${0.08 + v * 0.65})`;
+          ctx.fillRect(ox + c * cell + 1, oy + r * cell + 1, cell - 2, cell - 2);
+        }
+      }
+      ctx.strokeStyle = `rgba(${color}, 0.42)`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ox, oy, size, size);
+      ctx.restore();
+    }
+
+    function drawInput(t, pos) {
+      const scan = Math.floor((t * 7) % 36);
+      const highlight = { r: Math.floor(scan / 6), c: scan % 6, w: 3, h: 3 };
+      label("入力画像", 22, pos.y - pos.size * 0.62, "#38ff86", "left");
+      drawGrid(inputPattern, pos.x, pos.y, pos.size, "56, 255, 134", t, highlight);
+      smallLabel("8x8 pixels", pos.x, pos.y + pos.size * 0.58);
+    }
+
+    function drawConvolution(t, pos) {
+      label("畳み込み層", 22, pos.y - pos.size * 0.83, "#00d4ff", "left");
+      const reveal = (t * 0.75) % 1;
+      const gap = pos.size * 0.84;
+      const maps = [
+        { x: pos.x - gap, offset: 0, color: "0, 212, 255", name: "edge" },
+        { x: pos.x, offset: 2.1, color: "56, 255, 134", name: "angle" },
+        { x: pos.x + gap, offset: 4.2, color: "255, 209, 102", name: "corner" }
+      ];
+      for (const map of maps) {
+        drawFeatureMap(featureMatrix(map.offset, t), map.x, pos.y, pos.size, map.color, t, reveal);
+        smallLabel(map.name, map.x, pos.y + pos.size * 0.68);
+      }
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "rgba(255, 209, 102, 0.85)";
+      ctx.lineWidth = 1.8;
+      ctx.shadowColor = "rgba(255, 209, 102, 0.85)";
+      ctx.shadowBlur = 9;
+      const kx = maps[0].x - pos.size * 0.5 + ((t * 32) % (pos.size * 0.74));
+      const ky = pos.y - pos.size * 0.5 + ((t * 21) % (pos.size * 0.55));
+      ctx.strokeRect(kx, ky, pos.size * 0.34, pos.size * 0.34);
+      smallLabel("3x3 kernel", pos.x, pos.y - pos.size * 0.58, "rgba(255, 209, 102, 0.9)");
+      ctx.restore();
+    }
+
+    function drawPooling(t, pos) {
+      label("プーリング層", 22, pos.y - pos.size * 0.9, "#38ff86", "left");
+      const gap = pos.size * 0.76;
+      const reveal = (t * 0.58 + 0.28) % 1;
+      const maps = [
+        { x: pos.x - gap, color: "0, 212, 255", offset: 1.2 },
+        { x: pos.x, color: "56, 255, 134", offset: 2.8 },
+        { x: pos.x + gap, color: "255, 209, 102", offset: 4.7 }
+      ];
+      for (const map of maps) {
+        drawFeatureMap(featureMatrix(map.offset, t, 3, 3), map.x, pos.y, pos.size, map.color, t, reveal);
+      }
+      smallLabel("max pooling: 5x5 → 3x3", pos.x, pos.y + pos.size * 0.78);
+
+      const pulse = 0.5 + Math.sin(t * 4.2) * 0.5;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = `rgba(56, 255, 134, ${0.42 + pulse * 0.38})`;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = "rgba(56, 255, 134, 0.75)";
+      ctx.shadowBlur = 10;
+      ctx.strokeRect(pos.x - pos.size * 1.08, pos.y - pos.size * 0.26, pos.size * 0.52, pos.size * 0.52);
+      ctx.restore();
+    }
+
+    function denseNode(x, y, r, heat, color) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const g = ctx.createRadialGradient(x, y, 1, x, y, r * (4 + heat * 2));
+      g.addColorStop(0, `rgba(${color}, ${0.76 + heat * 0.2})`);
+      g.addColorStop(0.35, `rgba(${color}, ${0.22 + heat * 0.28})`);
+      g.addColorStop(1, `rgba(${color}, 0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r * (4 + heat * 2), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(${color}, 0.95)`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawDense(t, pos) {
+      label("全結合層", 22, pos.y - pos.height * 0.85, "#00d4ff", "left");
+      const left = [];
+      const right = [];
+      for (let i = 0; i < 5; i++) {
+        left.push({ x: pos.x - pos.width * 0.27, y: pos.y - pos.height * 0.42 + i * pos.height * 0.21 });
+      }
+      for (let i = 0; i < 4; i++) {
+        right.push({ x: pos.x + pos.width * 0.26, y: pos.y - pos.height * 0.33 + i * pos.height * 0.22 });
+      }
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const a of left) {
+        for (const b of right) {
+          const alpha = 0.11 + (Math.sin(t * 2.6 + a.y * 0.02 + b.y * 0.015) + 1) * 0.11;
+          ctx.strokeStyle = `rgba(0, 212, 255, ${alpha})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      for (let i = 0; i < left.length; i++) {
+        denseNode(left[i].x, left[i].y, 4.6, 0.4 + Math.sin(t * 3 + i) * 0.25, "0, 212, 255");
+      }
+      for (let i = 0; i < right.length; i++) {
+        denseNode(right[i].x, right[i].y, 5.5, 0.55 + Math.sin(t * 3.2 + i) * 0.28, "56, 255, 134");
+      }
+      smallLabel("flatten → weighted sum", pos.x, pos.y + pos.height * 0.86);
+    }
+
+    function drawOutput(t, pos) {
+      label("出力", 22, pos.y - pos.height * 0.83, "#ffd166", "left");
+      const labels = ["1", "7", "9"];
+      const values = [
+        0.16 + Math.sin(t * 2.1) * 0.025,
+        0.91 + Math.sin(t * 1.6) * 0.045,
+        0.28 + Math.cos(t * 1.7) * 0.035
+      ];
+      const barW = pos.width / 3.6;
+      const gap = barW * 0.26;
+      const baseX = pos.x - (barW * 3 + gap * 2) / 2;
+      const baseY = pos.y + pos.height * 0.24;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < labels.length; i++) {
+        const x = baseX + i * (barW + gap);
+        const h = pos.height * (0.18 + values[i] * 0.72);
+        const color = labels[i] === "7" ? "255, 209, 102" : "0, 212, 255";
+        ctx.fillStyle = `rgba(${color}, ${labels[i] === "7" ? 0.78 : 0.28})`;
+        ctx.fillRect(x, baseY - h, barW, h);
+        ctx.strokeStyle = `rgba(${color}, 0.65)`;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, baseY - h, barW, h);
+        smallLabel(labels[i], x + barW / 2, baseY + 12, labels[i] === "7" ? "#ffd166" : "rgba(223, 251, 255, 0.82)");
+      }
+
+      ctx.fillStyle = "rgba(255, 209, 102, 0.98)";
+      ctx.font = `900 ${Math.max(18, state.width * 0.048)}px Inter, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(255, 209, 102, 0.95)";
+      ctx.shadowBlur = 16;
+      ctx.fillText(`判定: 7  ${(values[1] * 100).toFixed(1)}%`, pos.x, pos.y + pos.height * 0.76);
+      ctx.restore();
+    }
+
+    function pathPoint(path, t, L) {
+      const anchors = [
+        [L.input.x, L.input.y + L.input.size * 0.5, L.conv.x, L.conv.y - L.conv.size * 0.72],
+        [L.conv.x, L.conv.y + L.conv.size * 0.6, L.pool.x, L.pool.y - L.pool.size * 0.72],
+        [L.pool.x, L.pool.y + L.pool.size * 0.68, L.dense.x, L.dense.y - L.dense.height * 0.72],
+        [L.dense.x, L.dense.y + L.dense.height * 0.58, L.out.x, L.out.y - L.out.height * 0.72]
+      ][path];
+      const [x1, y1, x2, y2] = anchors;
+      const cx = (x1 + x2) / 2 + Math.sin(path * 2.3) * state.width * 0.05;
+      const cy = (y1 + y2) / 2;
+      const inv = 1 - t;
+      return {
+        x: inv * inv * x1 + 2 * inv * t * cx + t * t * x2,
+        y: inv * inv * y1 + 2 * inv * t * cy + t * t * y2
+      };
+    }
+
+    function drawFlow(t, dt, L) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let path = 0; path < 4; path++) {
+        const a = pathPoint(path, 0, L);
+        const b = pathPoint(path, 1, L);
+        const c = pathPoint(path, 0.5, L);
+        ctx.strokeStyle = "rgba(0, 212, 255, 0.18)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(c.x, c.y, b.x, b.y);
+        ctx.stroke();
+      }
+
+      for (const dot of state.flowDots) {
+        dot.t = (dot.t + dot.speed * dt) % 1;
+        const p = pathPoint(dot.path, dot.t, L);
+        const alpha = 0.34 + Math.sin(t * 5 + dot.phase) * 0.16;
+        ctx.fillStyle = dot.hue === 190
+          ? `rgba(0, 212, 255, ${alpha})`
+          : `rgba(255, 209, 102, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, dot.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawFrame(dt) {
+      const t = state.time;
+      const L = layout();
+      clearFrame(t);
+      drawInput(t, L.input);
+      drawConvolution(t, L.conv);
+      drawPooling(t, L.pool);
+      drawDense(t, L.dense);
+      drawOutput(t, L.out);
+      drawFlow(t, dt, L);
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - state.last) / 1000);
+      state.last = now;
+      state.time += dt;
+      drawFrame(dt);
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
